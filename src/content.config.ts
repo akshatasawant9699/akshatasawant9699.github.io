@@ -2,7 +2,7 @@ import { defineCollection } from 'astro:content';
 import { glob, file } from 'astro/loaders';
 import { z } from 'astro/zod';
 import { youtubeVideosLoader } from './lib/youtube-loader';
-import { YOUTUBE } from './site.config';
+import { YOUTUBE, BLOG_TOPICS } from './site.config';
 
 // Writing. Local posts get a page at /writing/<file-name>/.
 // Posts with `externalUrl` (e.g. Salesforce Developers Blog) are listed and link out.
@@ -17,6 +17,30 @@ const posts = defineCollection({
     externalUrl: z.url().optional(),
     publication: z.string().optional(),
     placeholder: z.boolean().default(false),
+  }),
+});
+
+// Blog. Original posts hosted here, at /blog/<folder-name>/. Each post is a folder with
+// index.md or index.mdx plus its images, e.g. src/content/blog/my-post/index.mdx.
+const topicSlugs = BLOG_TOPICS.map((t) => t.slug) as [string, ...string[]];
+const blog = defineCollection({
+  loader: glob({ pattern: '*/index.{md,mdx}', base: './src/content/blog', generateId: ({ entry }) => entry.split('/')[0] }),
+  schema: z.object({
+    title: z.string(),
+    // Full <title> for search results (no " · Akshata Sawant" suffix). Keep it under 60 characters.
+    seoTitle: z.string().max(60).optional(),
+    subtitle: z.string().optional(),
+    description: z.string().max(160),
+    date: z.coerce.date(),
+    updated: z.coerce.date().optional(),
+    topic: z.enum(topicSlugs),
+    tags: z.array(z.string()).default([]),
+    tldr: z.string().optional(),
+    learn: z.array(z.string()).default([]),
+    // Social card (1200x630) in /public, e.g. /blog/my-post/og.png.
+    ogImage: z.string().optional(),
+    ogImageAlt: z.string().optional(),
+    draft: z.boolean().default(false),
   }),
 });
 
@@ -72,4 +96,4 @@ const projects = defineCollection({
   }),
 });
 
-export const collections = { posts, videos, talks, projects };
+export const collections = { posts, blog, videos, talks, projects };

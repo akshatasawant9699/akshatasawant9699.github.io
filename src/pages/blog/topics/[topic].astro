@@ -1,0 +1,23 @@
+---
+import Base from '../../../layouts/Base.astro';
+import BlogCard from '../../../components/blog/BlogCard.astro';
+import { getBlogPosts } from '../../../lib/content';
+import { BLOG_TOPICS } from '../../../site.config';
+
+export function getStaticPaths() {
+  return BLOG_TOPICS.map((topic) => ({ params: { topic: topic.slug }, props: { topic } }));
+}
+const { topic } = Astro.props;
+const posts = (await getBlogPosts()).filter((p) => p.data.topic === topic.slug);
+---
+<Base title={`${topic.name}: Blog`} description={topic.description}>
+  <header class="page-header">
+    <p class="small"><a href="/blog/">Blog</a> <span class="muted" aria-hidden="true">/</span> <span class="muted">Topic</span></p>
+    <h1>{topic.name}</h1>
+    <p class="muted">{topic.description}</p>
+  </header>
+  <div class="blog-list">
+    {posts.map((p) => <BlogCard post={p} />)}
+  </div>
+  {posts.length === 0 && <p class="muted">No posts on this topic yet.</p>}
+</Base>

@@ -20,7 +20,7 @@ Things to pick up next. Tick them off (or delete them) as they're done.
 
 ## Bigger items
 
-- [ ] **Original writing on this site.** Publish some posts here (in `src/content/posts/`), not only on other sites, so search engines credit akshatasawant.dev. Summaries or companion notes for blog posts on other sites work well.
+- [x] **Original writing on this site.** Publish some posts here, not only on other sites, so search engines credit akshatasawant.dev. (Done 1 Dec 2026: new Blog section at `/blog/` with topic pages; first post is in the Evals topic.)
 - [ ] **Newsletter.** Create a free Buttondown account and put its form URL in `NEWSLETTER.action` in `src/site.config.ts`.
 - [ ] **Visit counts (optional).** Cloudflare Web Analytics is free and uses no cookies. It means changing the footer's "no tracking" note.
 - [x] **GitHub profile README.** Add a link to akshatasawant.dev. (Done 26 Nov 2026: website badge at the top, plus the Claude certification.)

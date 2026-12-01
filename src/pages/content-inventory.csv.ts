@@ -1,7 +1,7 @@
 // Every resource shown on the site, as CSV (generated at build time, so it includes
 // videos added automatically from YouTube). Import into Google Sheets with:
 //   =IMPORTDATA("https://akshatasawant.dev/content-inventory.csv")
-import { getPosts, postHref, getVideos, getTalks, getProjects, isoDate, isSpeakingVideo } from '../lib/content';
+import { getPosts, postHref, getBlogPosts, blogHref, getVideos, getTalks, getProjects, isoDate, isSpeakingVideo } from '../lib/content';
 import { BOOK, RECOGNITION, CERTIFICATIONS, LINKEDIN_VIDEOS } from '../site.config';
 
 const HEADER = ['Type', 'Title', 'Date', 'Publication / channel / event', 'URL', 'Shown on', 'Source file', 'Notes'];
@@ -14,6 +14,19 @@ function csv(rows: string[][]) {
 export async function GET() {
   const site = import.meta.env.SITE.replace(/\/$/, '');
   const rows: string[][] = [];
+
+  for (const p of await getBlogPosts()) {
+    rows.push([
+      'Blog post (this site)',
+      p.data.title,
+      isoDate(p.data.date),
+      'This site',
+      site + blogHref(p),
+      `/blog/ (topic: ${p.data.topic})`,
+      `src/content/blog/${p.id}/index.mdx`,
+      p.data.tags.join(', '),
+    ]);
+  }
 
   for (const p of await getPosts()) {
     const href = postHref(p);

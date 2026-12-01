@@ -1,6 +1,7 @@
 import { getCollection, type CollectionEntry } from 'astro:content';
 
 export type Post = CollectionEntry<'posts'>;
+export type BlogPost = CollectionEntry<'blog'>;
 
 const byDateDesc = <T extends { data: { date: Date } }>(a: T, b: T) => b.data.date.valueOf() - a.data.date.valueOf();
 
@@ -16,6 +17,28 @@ export async function getLocalPosts(): Promise<Post[]> {
 }
 
 export const postHref = (p: Post) => p.data.externalUrl ?? `/writing/${p.id}/`;
+
+/** Blog posts hosted on this site, newest first. Drafts show in `npm run dev` only. */
+export async function getBlogPosts(): Promise<BlogPost[]> {
+  const posts = await getCollection('blog', ({ data }) => import.meta.env.DEV || !data.draft);
+  return posts.sort(byDateDesc);
+}
+export const blogHref = (p: BlogPost) => `/blog/${p.id}/`;
+export const topicHref = (slug: string) => `/blog/topics/${slug}/`;
+
+/** Plain text of a Markdown snippet: drops links, emphasis and code marks. */
+export const plainText = (md: string) =>
+  md.replace(/\[([^\]]+)\]\([^)]+\)/g, '$1').replace(/[*_`]+/g, '').replace(/\s+/g, ' ').trim();
+
+/** Questions and answers under a post's "## Frequently asked questions" heading (for FAQPage data). */
+export function faqOf(body: string = '') {
+  const section = body.split(/^## /m).find((s) => /^Frequently asked questions/i.test(s));
+  if (!section) return [];
+  return section.split(/^### /m).slice(1).map((qa) => {
+    const [q, ...rest] = qa.trim().split('\n');
+    return { q: plainText(q), a: plainText(rest.join('\n')) };
+  }).filter((x) => x.q && x.a);
+}
 
 export async function getVideos() {
   return (await getCollection('videos')).sort(byDateDesc);
@@ -42,7 +65,7 @@ export async function getProjects() {
 }
 
 export function readingTime(text: string = ''): string {
-  const words = text.replace(/```[\s\S]*?```/g, ' ').split(/\s+/).filter(Boolean).length;
+  const words = text.replace(/```[\s\S]*?```/g, ' ').replace(/^(import|export) .*$/gm, ' ').replace(/<[^>]+>/g, ' ').split(/\s+/).filter(Boolean).length;
   return `${Math.max(1, Math.round(words / 220))} min read`;
 }
 

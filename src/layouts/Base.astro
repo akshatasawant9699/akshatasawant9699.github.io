@@ -7,13 +7,18 @@ import { SITE, NAV, LINKS } from '../site.config';
 
 interface Props {
   title?: string;
+  fullTitle?: string;
   description?: string;
   image?: string;
+  imageAlt?: string;
   type?: 'website' | 'article';
   publishedTime?: Date;
+  modifiedTime?: Date;
   noindex?: boolean;
+  /** Include this page in site search (default true). */
+  searchable?: boolean;
 }
-const props = Astro.props;
+const { searchable = true, ...props } = Astro.props;
 const path = Astro.url.pathname;
 const isCurrent = (href: string) => path === href || path.startsWith(href);
 const year = new Date().getFullYear();
@@ -44,9 +49,14 @@ const year = new Date().getFullYear();
             ))}
           </ul>
         </nav>
+        <form class="site-search" role="search" action="/search/" method="get">
+          <label class="visually-hidden" for="site-search-q">Search this site</label>
+          <input id="site-search-q" type="search" name="q" placeholder="Search" autocomplete="off" enterkeyhint="search" />
+          <button type="submit" class="visually-hidden">Search</button>
+        </form>
       </div>
     </header>
-    <main id="main" class="wrap">
+    <main id="main" class="wrap" data-pagefind-body={searchable && !props.noindex ? '' : undefined}>
       <slot />
     </main>
     <footer class="site-footer">

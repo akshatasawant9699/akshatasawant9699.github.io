@@ -1,0 +1,17 @@
+---
+import { blogHref, topicHref, readingTime, formatDate, isoDate, type BlogPost } from '../../lib/content';
+import { BLOG_TOPICS } from '../../site.config';
+interface Props { post: BlogPost; headingLevel?: 'h2' | 'h3' }
+const { post, headingLevel = 'h2' } = Astro.props;
+const H = headingLevel;
+const topic = BLOG_TOPICS.find((t) => t.slug === post.data.topic);
+---
+<article class="blog-card">
+  {topic && <a class="topic-pill" href={topicHref(topic.slug)}>{topic.name}</a>}
+  <H class="blog-card-title"><a href={blogHref(post)}>{post.data.title}</a></H>
+  <p class="blog-card-desc">{post.data.subtitle ?? post.data.description}</p>
+  <p class="small muted">
+    <time datetime={isoDate(post.data.date)}>{formatDate(post.data.date)}</time> · {readingTime(post.body)}
+    {post.data.draft && <> · <span class="badge">Draft</span></>}
+  </p>
+</article>

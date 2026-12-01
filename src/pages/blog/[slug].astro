@@ -1,0 +1,105 @@
+---
+import { render } from 'astro:content';
+import { Image } from 'astro:assets';
+import Base from '../../layouts/Base.astro';
+import BlogCard from '../../components/blog/BlogCard.astro';
+import headshot from '../../assets/headshot.jpg';
+import { getBlogPosts, blogHref, topicHref, readingTime, formatDate, isoDate, faqOf } from '../../lib/content';
+import { blogPostingJsonLd, faqJsonLd } from '../../lib/jsonld';
+import { BLOG_TOPICS, SITE, LINKS } from '../../site.config';
+
+export async function getStaticPaths() {
+  const posts = await getBlogPosts();
+  return posts.map((post) => ({ params: { slug: post.id }, props: { post } }));
+}
+const { post } = Astro.props;
+const { Content } = await render(post);
+const { title, seoTitle, subtitle, description, date, updated, topic: topicSlug, tags, tldr, learn, ogImage, ogImageAlt, draft } = post.data;
+const topic = BLOG_TOPICS.find((t) => t.slug === topicSlug)!;
+const path = blogHref(post);
+const faq = faqOf(post.body);
+const related = (await getBlogPosts()).filter((p) => p.id !== post.id && p.data.topic === topicSlug).slice(0, 3);
+const articleLd = blogPostingJsonLd(Astro.site!, { title, description, path, date, updated, image: ogImage, keywords: tags, section: topic.name });
+const shareUrl = new URL(path, Astro.site).href;
+---
+<Base
+  title={title}
+  fullTitle={seoTitle}
+  description={description}
+  type="article"
+  image={ogImage}
+  imageAlt={ogImageAlt}
+  publishedTime={date}
+  modifiedTime={updated}
+  noindex={draft}
+>
+  <script type="application/ld+json" slot="head" set:html={articleLd} />
+  {faq.length > 0 && <script type="application/ld+json" slot="head" set:html={faqJsonLd(faq)} />}
+
+  <article class="post">
+    <header class="post-header">
+      <p class="crumbs small"><a href="/blog/">Blog</a> <span aria-hidden="true">/</span> <a href={topicHref(topic.slug)}>{topic.name}</a></p>
+      <h1>{title}</h1>
+      {subtitle && <p class="post-subtitle">{subtitle}</p>}
+      <div class="byline">
+        <Image src={headshot} alt="" width={44} height={44} widths={[44, 88]} sizes="44px" class="byline-photo" />
+        <div>
+          <a class="byline-name" href="/about/" rel="author">{SITE.name}</a>
+          <p class="small muted">
+            <time datetime={isoDate(date)}>{formatDate(date)}</time>
+            {updated && <> · Updated <time datetime={isoDate(updated)}>{formatDate(updated)}</time></>}
+            {' · '}{readingTime(post.body)}
+            {draft && <> · <span class="badge">Draft</span></>}
+          </p>
+        </div>
+      </div>
+    </header>
+
+    {(tldr || learn.length > 0) && (
+      <section class="post-summary" aria-label="Summary">
+        {tldr && <p class="tldr"><strong>TL;DR:</strong> {tldr}</p>}
+        {learn.length > 0 && (
+          <>
+            <p class="summary-title"><strong>In this post, you'll learn:</strong></p>
+            <ul>{learn.map((l) => <li>{l}</li>)}</ul>
+          </>
+        )}
+      </section>
+    )}
+
+    <div class="prose post-body">
+      <Content />
+    </div>
+
+    <footer class="post-footer">
+      {tags.length > 0 && (
+        <p class="tags small"><span class="visually-hidden">Tags: </span>{tags.map((t) => <span class="tag">{t}</span>)}</p>
+      )}
+      <p class="share small muted">
+        Share:
+        <a href={`https://www.linkedin.com/sharing/share-offsite/?url=${encodeURIComponent(shareUrl)}`}>LinkedIn</a> ·
+        <a href={`https://bsky.app/intent/compose?text=${encodeURIComponent(`${title} ${shareUrl}`)}`}>Bluesky</a> ·
+        <a href={`https://x.com/intent/post?url=${encodeURIComponent(shareUrl)}&text=${encodeURIComponent(title)}`}>X</a>
+      </p>
+      <section class="author-box" aria-labelledby="about-author">
+        <Image src={headshot} alt="" width={72} height={72} widths={[72, 144]} sizes="72px" class="author-photo" />
+        <div>
+          <h2 id="about-author">About the author</h2>
+          <p>
+            <strong>{SITE.name}</strong> is a Lead Developer Advocate at Salesforce and an AI researcher at Erdos, and co-author of
+            <a href="/book/"><cite>MuleSoft for Salesforce Developers</cite></a> (Packt). Akshata writes about Salesforce and AI.
+          </p>
+          <p class="small"><a href="/about/">More about Akshata</a> · <a href={LINKS.linkedin}>LinkedIn</a> · <a href={LINKS.github}>GitHub</a></p>
+        </div>
+      </section>
+    </footer>
+  </article>
+
+  {related.length > 0 && (
+    <section class="related" aria-labelledby="related">
+      <h2 id="related">More on {topic.name}</h2>
+      <div class="blog-list">{related.map((p) => <BlogCard post={p} headingLevel="h3" />)}</div>
+    </section>
+  )}
+  <p class="section-more"><a href={topicHref(topic.slug)}>All {topic.name} posts →</a> · <a href="/blog/">All blog posts →</a></p>
+</Base>

@@ -1,0 +1,22 @@
+---
+import Base from '../../layouts/Base.astro';
+import BlogCard from '../../components/blog/BlogCard.astro';
+import { getBlogPosts, topicHref } from '../../lib/content';
+import { BLOG_TOPICS } from '../../site.config';
+const posts = await getBlogPosts();
+const count = (slug: string) => posts.filter((p) => p.data.topic === slug).length;
+---
+<Base title="Blog" description="Original posts by Akshata Sawant on building and testing AI agents: evals, reliability, Agentforce, MCP and more.">
+  <header class="page-header">
+    <h1>Blog</h1>
+    <p class="muted">Original posts on building and testing AI agents, written for this site. For posts on the Salesforce Developers Blog, the MuleSoft Blog and LinkedIn, see <a href="/writing/">Writing</a>. <a href="/rss.xml">RSS feed</a>.</p>
+  </header>
+  <nav class="topic-nav" aria-label="Blog topics">
+    <span class="small muted">Topics:</span>
+    {BLOG_TOPICS.map((t) => <a class="topic-pill" href={topicHref(t.slug)}>{t.name} <span class="muted">({count(t.slug)})</span></a>)}
+  </nav>
+  <div class="blog-list">
+    {posts.map((p) => <BlogCard post={p} />)}
+  </div>
+  {posts.length === 0 && <p class="muted">No posts yet.</p>}
+</Base>

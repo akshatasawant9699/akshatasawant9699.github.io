@@ -4,7 +4,7 @@ Live at **https://akshatasawant.dev** (domain registered with Cloudflare; DNS on
 
 Personal site of Akshata Sawant: developer advocate, author, and builder of eval-tested AI agents.
 
-Static [Astro](https://astro.build) site. No UI framework, no tracking. The only JavaScript is a tiny script that loads a YouTube embed when you click a video. Deployed to GitHub Pages by GitHub Actions.
+Static [Astro](https://astro.build) site. No UI framework, no tracking. The only JavaScript is a tiny script that loads a YouTube embed when you click a video, plus [Pagefind](https://pagefind.app) site search on `/search/` (the header search box is a plain form, so it works without JavaScript too). Deployed to GitHub Pages by GitHub Actions.
 
 ## Run it locally
 
@@ -27,7 +27,9 @@ npm start          # installs dependencies and starts http://localhost:4321
 src/
   site.config.ts        name, positioning, social links, timeline, newsletter form, nav
   now.md                the "Now" section on the home page
-  content/posts/        blog posts (.md or .mdx)
+  content/blog/         posts published on this site, one folder per post (index.mdx + images)
+  content/posts/        posts published elsewhere (listed on /writing/, link out)
+  components/blog/      Figure, Callout and BlogCard for blog posts
   data/videos.yaml      videos
   data/talks.yaml       talks
   data/projects.yaml    projects (featured: true puts one on the home page)
@@ -40,7 +42,37 @@ public/
 
 ## Adding content
 
-### A blog post
+### A blog post (published on this site)
+
+Create a folder `src/content/blog/my-post/` with an `index.mdx` and the post's images next to it. The folder name becomes the URL: `/blog/my-post/`. Every post belongs to one topic from `BLOG_TOPICS` in `src/site.config.ts` (each topic gets a page at `/blog/topics/<slug>/`; add a topic there first).
+
+```mdx
+---
+title: "My post title"
+seoTitle: "Shorter title for search results (max 60 chars)"   # optional
+subtitle: "One line under the title."                          # optional
+description: "Meta description, max 160 chars."
+date: 2026-12-01
+topic: evals
+tags: [pass@k, AI agent evaluation]
+tldr: "Two-sentence summary shown in a box at the top."        # optional
+learn: [What you'll learn 1, What you'll learn 2]              # optional
+ogImage: /blog/my-post/og.png   # 1200x630 file in public/blog/my-post/ (optional)
+ogImageAlt: "Describe the share image."
+draft: false
+---
+import Figure from '../../../components/blog/Figure.astro';
+import Callout from '../../../components/blog/Callout.astro';
+import shot from './screenshot.webp';
+
+<Figure src={shot} n={1} alt="What the image shows">Caption.</Figure>
+
+<Callout title="Tip">Short note.</Callout>
+```
+
+Images are resized and served as responsive WebP. A `## Frequently asked questions` section with `###` questions is also published as FAQ structured data. Posts appear on /blog/, their topic page, the home page, RSS, search, the sitemap and the content inventory.
+
+### A post on Writing
 
 Create `src/content/posts/my-post.md` (or `.mdx` to use components). The file name becomes the URL: `/writing/my-post/`.
 
@@ -135,7 +167,13 @@ Pull requests run steps 1 and 2 only.
 
 One-time setup: **Settings → Pages → Build and deployment → Source → GitHub Actions**.
 
+## Site search
+
+`npm run build` runs `astro build`, then `scripts/build-search.mjs`, which builds a [Pagefind](https://pagefind.app) index in `dist/pagefind/`. Every page's main content is indexed (pages with `noindex` are skipped), plus one record per external post on Writing that links straight to the original. The header search box submits to `/search/?q=…`. Search only works on a built site (`npm run build && npm run preview`), not in `npm run dev`.
+
 ## Search engines
+
+`/llms.txt` (generated from `src/pages/llms.txt.ts`) lists the blog posts, topics, latest external posts and main pages for AI assistants.
 
 1. [Google Search Console](https://search.google.com/search-console): **Add property → URL prefix** → enter the site URL → choose **HTML tag**, and copy the `content="…"` value into `VERIFICATION.google` in `src/site.config.ts`. Push, wait for the deploy, then click **Verify**.
 2. In Search Console, **Sitemaps** → submit `sitemap-index.xml`.

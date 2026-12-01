@@ -54,6 +54,7 @@ export const NEWSLETTER = {
 };
 
 export const NAV = [
+  { href: '/blog/', label: 'Blog' },
   { href: '/writing/', label: 'Writing' },
   { href: '/videos/', label: 'Videos' },
   { href: '/talks/', label: 'Talks' },
@@ -62,6 +63,15 @@ export const NAV = [
   { href: '/about/', label: 'About' },
   { href: '/contact/', label: 'Contact' },
 ];
+
+// Blog topics (/blog/topics/<slug>/). A post's `topic` must be one of these slugs.
+export const BLOG_TOPICS = [
+  {
+    slug: 'evals',
+    name: 'Evals',
+    description: 'Testing AI agents before they ship: eval suites, graders, pass@k and pass^k, and reliability in CI.',
+  },
+] as const;
 
 // Career timeline, newest first.
 export const TIMELINE = [

@@ -1,0 +1,9 @@
+---
+// A highlighted tip or note inside a blog post.
+interface Props { title?: string; kind?: 'tip' | 'note' }
+const { title, kind = 'tip' } = Astro.props;
+---
+<aside class={`callout callout-${kind}`}>
+  {title && <p class="callout-title"><span aria-hidden="true">{kind === 'tip' ? '💡' : 'ℹ️'}</span> {title}</p>}
+  <div class="callout-body"><slot /></div>
+</aside>

@@ -14,4 +14,5 @@ exclude = [
   "^https://www\\.youtube-nocookie\\.com/",
   "^https://fonts\\.",
   "^https://api\\.web3forms\\.com/",   # form endpoint: POST only
+  "^https://github\\.com/[^/]+/[^/]+/blob/",  # GitHub file pages return 503 to checkers
 ]

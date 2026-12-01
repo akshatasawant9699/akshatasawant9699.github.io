@@ -11,9 +11,11 @@ import headshot from '../assets/headshot.jpg';
 import { SITE, BOOK, SPOKEN_AT } from '../site.config';
 import { personJsonLd } from '../lib/jsonld';
 import UpcomingEvent from '../components/UpcomingEvent.astro';
-import { getPosts, getVideos, getProjects, getTalksSplit, formatDate, isoDate } from '../lib/content';
+import BlogCard from '../components/blog/BlogCard.astro';
+import { getBlogPosts, getPosts, getVideos, getProjects, getTalksSplit, formatDate, isoDate } from '../lib/content';
 
 const posts = (await getPosts()).slice(0, 3);
+const blogPosts = (await getBlogPosts()).slice(0, 2);
 const videos = (await getVideos()).slice(0, 3);
 const featured = (await getProjects()).find((p) => p.data.featured);
 const { upcoming } = await getTalksSplit();
@@ -46,8 +48,16 @@ const nowUpdated = new Date(nowMeta.updated);
     <p class="small muted">Updated <time datetime={isoDate(nowUpdated)}>{formatDate(nowUpdated)}</time></p>
   </section>
 
+  {blogPosts.length > 0 && (
+    <section aria-labelledby="from-blog">
+      <h2 id="from-blog">From the blog</h2>
+      <div class="blog-list">{blogPosts.map((p) => <BlogCard post={p} headingLevel="h3" />)}</div>
+      <p class="section-more"><a href="/blog/">All blog posts →</a></p>
+    </section>
+  )}
+
   <section aria-labelledby="writing">
-    <h2 id="writing">Latest writing</h2>
+    <h2 id="writing">Latest writing elsewhere</h2>
     <PostList posts={posts} />
     <p class="section-more"><a href="/writing/">All writing →</a></p>
   </section>
