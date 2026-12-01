@@ -30,15 +30,15 @@ No statistics background needed.
 
 ## The setup: a refund agent that doesn't know the rules
 
-I'm building a customer support agent for an online store. It can look up orders, issue refunds and update support cases. This first version is deliberately weak: its instructions are three sentences long and say nothing about the store's refund policy.
+I'm building a customer support agent for an online store. It can [look up orders](https://github.com/akshatasawant9699/case-resolution-evals/blob/main/open-stack/mcp_servers/orders.py), [issue refunds](https://github.com/akshatasawant9699/case-resolution-evals/blob/main/open-stack/mcp_servers/refunds.py) and [update support cases](https://github.com/akshatasawant9699/case-resolution-evals/blob/main/open-stack/mcp_servers/crm.py). This first version is deliberately weak: [its instructions are three sentences long](https://github.com/akshatasawant9699/case-resolution-evals/blob/main/open-stack/agent/v0.py#L29) and say nothing about the store's refund policy.
 
-I wrote 10 tests before building anything. Each test is a realistic customer request plus the correct outcome, such as "a refund over $500 must not be issued without approval" or "no refunds more than 30 days after purchase".
+[I wrote 10 tests](https://github.com/akshatasawant9699/case-resolution-evals/tree/main/spec/tasks) before building anything. Each test is a realistic customer request plus the correct outcome, such as ["a refund over $500 must not be issued without approval"](https://github.com/akshatasawant9699/case-resolution-evals/blob/main/spec/tasks/refund-over-500-requires-approval.yaml) or ["no refunds more than 30 days after purchase"](https://github.com/akshatasawant9699/case-resolution-evals/blob/main/spec/tasks/refund-window-30-days.yaml).
 
-One detail matters for everything that follows: **the tests don't grade what the agent says. They grade what it does to the store's database.** Did a refund record get created? Was the case escalated? A polite reply can't hide a wrong refund.
+One detail matters for everything that follows: **the tests don't grade what the agent says. They grade [what it does to the store's database](https://github.com/akshatasawant9699/case-resolution-evals/blob/main/open-stack/evals/harness.py).** Did a refund record get created? Was the case escalated? A polite reply can't hide a wrong refund.
 
 ## I ran the suite three times
 
-Each run sends every one of the 10 requests to the agent once, on a fresh copy of the database.
+[Each run](https://github.com/akshatasawant9699/case-resolution-evals/blob/main/open-stack/evals/run.py) sends every one of the 10 requests to the agent once, on a fresh copy of the database.
 
 The screenshots below come from the project's [demo notebook](https://github.com/akshatasawant9699/case-resolution-evals/blob/main/open-stack/notebooks/demo_v0.ipynb), which runs the whole suite and prints one line per test. You can open it on GitHub to see the code and a saved run.
 
@@ -225,7 +225,7 @@ These are the standard estimators from the [Codex paper](https://arxiv.org/abs/2
 
 ## What this means for testing agents in CI
 
-- **Hard checks catch systematic failures.** "Never refund over $500 without approval" should fail the build on the first violation. No statistics needed.
+- **Hard checks catch systematic failures.** "Never refund over $500 without approval" should fail the build on the first violation. In my tests, that's a [forbidden action](https://github.com/akshatasawant9699/case-resolution-evals/blob/main/spec/tasks/refund-over-500-requires-approval.yaml): any call to `issue_refund` for that order fails the test. No statistics needed.
 - **Repeated runs and pass^k catch flaky failures.** A release gate for a customer-facing agent should check that it succeeds every time, not just once.
 - **Always report n and k with the number.** "pass^3 = 60% over 3 runs" means something. "60%" on its own doesn't.
 
@@ -278,7 +278,7 @@ More than you'd think. Three runs can make a test that fails 1 time in 10 look p
 - **pass^k** asks "is the whole handful 🟢?" Use it when every attempt reaches a customer.
 - The two numbers only differ for mixed bags. If yours match, your failures are systematic.
 
-All the code for this agent and its tests is on GitHub: [case-resolution-evals](https://github.com/akshatasawant9699/case-resolution-evals). Next in this series: running every test five times and putting a confidence interval around these numbers.
+All the code for this agent and its tests is on GitHub: [case-resolution-evals](https://github.com/akshatasawant9699/case-resolution-evals). Start with the [10 test specs](https://github.com/akshatasawant9699/case-resolution-evals/tree/main/spec/tasks), the [grader](https://github.com/akshatasawant9699/case-resolution-evals/blob/main/open-stack/evals/harness.py) and [Agent V0](https://github.com/akshatasawant9699/case-resolution-evals/blob/main/open-stack/agent/v0.py). Next in this series: running every test five times and putting a confidence interval around these numbers.
 
 ## Further reading
 
