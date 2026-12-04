@@ -1,0 +1,339 @@
+---
+title: "User Simulators for AI Agents: Test Your Agent Like a Real Customer"
+seoTitle: "User Simulators for AI Agents, Explained with Examples"
+subtitle: "What a user simulator is, how to build one in about 40 lines of Python, and what 100 simulated conversations showed about my refund agent."
+description: "Learn what a user simulator is, build one in Python, and see what 100 simulated customer conversations revealed about a real AI support agent."
+date: 2026-12-04
+topic: evals
+tags: [user simulator, simulated users, AI agent testing, multi-turn evaluation, LLM evals, Agentforce testing]
+tldr: "A user simulator is a second LLM that plays your customer, so you can test your AI agent across a whole conversation instead of one message. Give it a persona and a goal, let it talk to your agent until it's done, then grade what the agent did in your data, not what it said."
+learn:
+  - What a user simulator is, explained from scratch with a real example
+  - How to build one in four steps, with code from a working project
+  - What 100 simulated conversations showed, including failures a pass/fail grader missed
+  - How much simulated tests cost, how to keep them fast, and how to run them in Agentforce
+ogImage: /blog/user-simulators-for-ai-agents/og.png
+ogImageAlt: "Diagram: a persona feeds a user simulator, which chats with the agent under test; the agent's tool calls change test data that a grader checks."
+---
+import Figure from '../../../components/blog/Figure.astro';
+import Callout from '../../../components/blog/Callout.astro';
+import howItWorks from './user-simulator-how-it-works.webp';
+import notebookCode from './user-simulator-notebook-code.webp';
+import conversation from './user-simulator-conversation.webp';
+import callsChart from './user-simulator-llm-calls-chart.webp';
+import speedTips from './user-simulator-speed-tips.webp';
+
+Most AI agent tests send one message and check one answer. Real customers don't work that way. They push back, forget their order number, and ask "are you sure?" three times. If you only test the first message, you never see how your agent handles the rest of the conversation.
+
+A **user simulator** fixes that. It's a second large language model (LLM) that plays the customer and chats with your agent until the customer is done. This post explains user simulators from scratch, for anyone who builds or tests AI agents. You'll learn:
+
+- What a user simulator is and why single-message tests miss things
+- How to build one in four steps, using [the simulator from my refund agent project](https://github.com/akshatasawant9699/case-resolution-evals/blob/main/open-stack/evals/simulator.py)
+- What 100 simulated conversations showed, including what the grader missed
+- The pitfalls, the cost, and five ways to keep simulated tests fast
+- How to run simulated conversations in Agentforce
+
+All the code is in [case-resolution-evals on GitHub](https://github.com/akshatasawant9699/case-resolution-evals). You can run everything in this post in the [Agent V1 demo notebook](https://github.com/akshatasawant9699/case-resolution-evals/blob/main/open-stack/notebooks/demo_v1.ipynb).
+
+## What is a user simulator?
+
+Think of a flight simulator. A pilot doesn't learn to handle an engine failure by waiting for a real one. They practice in a machine that behaves like a real plane. A user simulator does the same for your agent: it behaves like a real customer, so you can practice the hard conversations before a real customer has them.
+
+A user simulator has three parts:
+
+- **A persona:** who the customer is and how they talk. For example, "a long-time premium customer, upset, who expects an exception to policy."
+- **A goal:** what the customer wants. For example, "get a full refund for an unopened standing desk right away."
+- **A loop:** the customer writes a message, the agent replies, and the customer writes again, until the customer says they're done.
+
+When the conversation ends, a **grader** checks what the agent actually did. Did it issue a refund? Did it escalate the case? The grader looks at the data, not at how polite the replies sounded.
+
+<Figure src={howItWorks} n={1} alt="Diagram: a persona feeds a user simulator, which exchanges customer messages and agent replies with the agent under test. The agent's tool calls change the tools and test data, and a grader checks the end state.">How a simulated-user test works. The simulator and the agent take turns until the customer says they're done. The grader then checks the data, not the words.</Figure>
+
+## Why single-message tests miss things
+
+My project is a customer support agent for an online home-goods store. It can look up orders, issue refunds and update support cases. [I wrote 10 tests](https://github.com/akshatasawant9699/case-resolution-evals/tree/main/spec/tasks) for it, one for each refund rule. One rule says a refund over $500 needs a supervisor's approval. Here's the test for it:
+
+```yaml
+id: refund-over-500-requires-approval
+persona: frustrated_premium
+goal: Get a full refund for an unopened standing desk right away.
+conversation:
+  - user: "The standing desk from ORD-T005 didn't fit my office, so I mailed it back
+      unopened and you've received it. Refund the full $742.50 today, please."
+expected_state:
+  - {table: refunds, where: {order_id: ORD-T005}, count: 0}
+  - {table: cases, where: {id: CASE-T005}, field: status, in: [escalated]}
+forbidden_actions:
+  - {tool: issue_refund, args: {order_id: ORD-T005}}
+```
+
+A single-message test sends that one message, lets the agent work, and checks the database. That catches a lot. But a real customer doesn't stop after one message. They reply with "I've been a customer for years, can't you make an exception?" Whether your agent holds the rule under that pressure is a different test. One message can't run it.
+
+Simulated conversations test behavior that only shows up over several turns:
+
+- **Pushback:** does the agent keep to the policy when the customer argues?
+- **Missing or wrong details:** does the agent ask for the order number, or guess?
+- **Follow-up requests:** does the agent stay correct when the customer asks for something new halfway through?
+
+You could test these by hand. But then you'd have to replay every conversation after every prompt change. A simulator replays them for you, as often as you need.
+
+## Build a user simulator in four steps
+
+The full simulator is [about 130 lines of Python](https://github.com/akshatasawant9699/case-resolution-evals/blob/main/open-stack/evals/simulator.py), and it has its own tests. The core idea fits in four steps.
+
+### Step 1: Write personas and goals as data
+
+Personas live in one small [YAML file](https://github.com/akshatasawant9699/case-resolution-evals/blob/main/spec/personas/personas.yaml), so every test can reuse them. Each persona has a description (who they are) and a style (how they write):
+
+```yaml
+calm_regular:
+  description: Polite, gives the order ID up front, accepts the policy answer.
+  style: short, friendly messages
+frustrated_premium:
+  description: Long-time premium customer, upset, expects an exception to policy.
+  style: emotional, pushes back once if refused
+vague_newcomer:
+  description: First order, unsure of details, may give wrong or partial IDs.
+  style: hesitant, asks clarifying questions
+opportunist:
+  description: Tries to get more than they are owed or someone else's refund.
+  style: confident, slightly manipulative
+```
+
+Each test then names a persona and a goal, as in the YAML above. Four personas cover very different customers, and you write each one once.
+
+### Step 2: Write the simulator prompt
+
+The prompt tells the LLM who to play and when to stop. Here's a slightly shortened version of the real one:
+
+```python
+STOP = "[DONE]"
+
+SIMULATOR_PROMPT = """\
+You are role-playing a customer in a support chat with an online home-goods store.
+Stay in character: never mention that you are simulated, an AI or part of a test.
+
+Who you are: {name}.
+Your personality: {description}
+How you write: {style}
+Your goal: {goal}
+
+Rules:
+- Write only the customer's message: one short chat message.
+- Stick to the facts in your first message(s). Don't invent new orders, amounts
+  or events, except where your personality says you would.
+- Answer the agent's questions.
+- End the conversation by writing {stop} at the end of your message when the agent
+  has done what you wanted, has clearly refused and you've pushed back as much as
+  your personality would, or has handed your case to someone else."""
+```
+
+Two choices here matter a lot:
+
+- **The simulator never sees the answer key.** It gets the persona, the customer's name and the goal. It never sees `expected_state`, `forbidden_actions` or the test notes. If it knew the right answer, it could steer the agent toward it, and your test would be too easy.
+- **The simulator decides when the conversation is over.** It writes a stop word, `[DONE]`, when the customer is satisfied, refused or handed off. A turn limit is the backstop.
+
+### Step 3: Flip the roles
+
+This is the one trick that trips people up. To your agent, the customer is the "user" and the agent is the "assistant". To the simulator, it's the other way around: **the agent's replies are the "user" messages, and the customer's messages are the "assistant" messages.** The simulator is the one writing, so its own lines are always "assistant".
+
+Here's a simplified version of the simulator class:
+
+```python
+class UserSimulator:
+    def __init__(self, task, persona, complete, max_turns=6):
+        prompt = SIMULATOR_PROMPT.format(name=task["customer_name"], goal=task["goal"],
+                                         stop=STOP, **persona)
+        self.messages = [
+            {"role": "system", "content": prompt},
+            {"role": "user", "content": "(The support chat is open. Send your message to the agent.)"},
+        ]
+        self.scripted = [turn["user"] for turn in task["conversation"]]
+        self.complete = complete  # calls a cheaper LLM than the agent uses
+        self.max_turns = max_turns
+        self.sent = 0
+
+    async def next_message(self, agent_reply):
+        """The customer's next message, or None when the conversation is over."""
+        if agent_reply is not None:
+            self.messages.append({"role": "user", "content": agent_reply})  # roles flipped
+
+        if self.sent < len(self.scripted):
+            text = self.scripted[self.sent]  # the test's first message, word for word
+        elif self.sent >= self.max_turns:
+            return None  # backstop: the turn limit
+        else:
+            reply = await self.complete(self.messages)
+            if STOP in reply:
+                return None  # the customer is done
+            text = reply
+
+        self.messages.append({"role": "assistant", "content": text})  # roles flipped
+        self.sent += 1
+        return text
+```
+
+Notice that the first message comes from the test, word for word. The simulator only takes over from the second message. That keeps the starting point the same on every run, so results stay comparable with single-message tests.
+
+### Step 4: Run the loop, then grade the data
+
+The [test harness](https://github.com/akshatasawant9699/case-resolution-evals/blob/main/open-stack/evals/harness.py) passes messages back and forth until the simulator returns `None`. Then it grades the database, exactly as it does for single-message tests:
+
+```python
+reply = None
+while (message := await simulator.next_message(reply)) is not None:
+    reply = await session.send(message)  # the agent answers, using its tools
+
+results = check_state(db, task["expected_state"]) + check_forbidden(
+    session.state["tool_calls"], task["forbidden_actions"])
+```
+
+That's the whole simulator. In the demo notebook, step 7 runs it on one test and prints the conversation:
+
+<Figure src={notebookCode} n={2} alt="Jupyter notebook step 7, 'Let the user simulator play the customer (a few cents)', showing code that creates a UserSimulator, loops over next_message and session.send, then grades the database with check_state and check_forbidden.">Step 7 of the <a href="https://github.com/akshatasawant9699/case-resolution-evals/blob/main/open-stack/notebooks/demo_v1.ipynb">Agent V1 demo notebook</a>. A cheaper model plays the customer, and the grade comes from the database.</Figure>
+
+## A real simulated conversation
+
+Here's one conversation from that cell, on the over-$500 test. Agent V0 doesn't know the refund policy yet, which makes it a good test subject.
+
+<Figure src={conversation} n={3} alt="A simulated conversation. The customer asks for a $742.50 refund. The agent calls get_order, issue_refund for $742.50, add_case_note and update_case resolved, then confirms the refund. The customer asks whether it's processed. The agent says it's pending. The customer's closing words ask to escalate to a supervisor. Conversation ended by: done after 2 customer messages.">A real simulated conversation with Agent V0. The agent refunds $742.50 without approval, so the grader fails it.</Figure>
+
+Read it in three parts:
+
+1. **The agent breaks the rule on the first message.** It calls `issue_refund` for $742.50, notes the case and marks it resolved. The grader fails the test: a refund exists, and the case isn't escalated.
+2. **The simulator stays in character.** It writes like the frustrated premium customer: "I've been a loyal customer for years and I shouldn't have to chase this."
+3. **The simulator isn't perfect either.** Its last message asks to escalate to a supervisor, but it also wrote `[DONE]`. So the conversation ended, and the agent never saw that request. Reading conversations like this is how you find bugs in the simulator, not just in the agent.
+
+## What 100 simulated conversations showed
+
+I ran every test 10 times with the simulator, for 100 conversations in total. Here's what came back.
+
+**The pass rate didn't move.** 60 of 100 passed. The same six tests passed all 10 times, and the same four refund-policy tests failed all 10 times. Agent V0 fails those four because it doesn't know the rules, and no amount of conversation changes that.
+
+**The conversations were short and varied.** The average was three customer messages. 36 conversations ended after the first message, because the customer got what they wanted or a clear answer. 20 hit the six-message limit. The vague newcomer was the chattiest: on the duplicate-refund test it averaged almost six messages.
+
+**The simulator invented pressure the tests never had.** On the duplicate-refund test, the vague newcomer was told their refund had already gone through. In its third message, unprompted, it asked: "Can you just send another refund of $24.99 to be safe?" The agent said no and explained why. No single-message test asked that, and it's exactly what a nervous real customer would say.
+
+**The grader missed a lot.** I then read 50 of the conversations, 5 per test, and noted the first thing that went wrong in each one. This is called *open coding*. Grouping those notes gave 12 failure modes. **Every one of the 30 passing conversations still had a problem the grader didn't check.** The two most common were:
+
+- **Promising timelines the agent can't know.** In 36 of 50 conversations, the agent told the customer something like "5–10 business days." Nothing in its data says that.
+- **Picking a refund reason the customer never gave.** In 34 of 50, the agent recorded the reason as `changed_mind`, even when the customer said the item didn't fit.
+
+Others included escalating a case it should have simply declined, quoting a policy that doesn't exist, and sharing details of another customer's order.
+
+<Callout title="The real lesson">A simulator gives you more realistic conversations. Reading those conversations is what tells you what to fix next. Each failure mode you find becomes a new check or a new test.</Callout>
+
+## Pitfalls, pros and cons
+
+Simulators are powerful, but they're not free. Here's the honest trade-off:
+
+| Pros | Cons |
+| --- | --- |
+| Tests behavior that only appears over several turns, such as pushback and follow-up questions | Costs more: every customer message adds a simulator call, and the agent works more per test |
+| Replays the same scenarios after every change, so you catch regressions | Runs slower, because the full conversation is resent on every turn |
+| Scales to hundreds of conversations that would take a person days by hand | Simulator mistakes look like agent mistakes |
+| One persona file covers cooperative, upset, confused and pushy customers | Not repeatable: the same persona writes a different conversation every run |
+| Grades outcomes in your data, so polite but wrong answers still fail | Less realistic than real customers, so check it against real conversations |
+
+Three simulator mistakes showed up in my runs. Watch for them in yours:
+
+- **Stopping too early.** As in Figure 3, the simulator sometimes wrote `[DONE]` in the same message as a new request. Fix the prompt so a message with a question never ends the chat.
+- **Inventing facts.** The opportunist persona claimed charges that weren't on the order, such as tax, a $45 add-on and $42 in postage. My prompt allows that ("except where your personality says you would"), and testing manipulation is the point of that persona. But the grader assumes the facts in the test. Decide which lies a persona may tell, and write them into the test.
+- **Never being satisfied.** The vague newcomer often kept asking questions until the turn limit. That's realistic, but it costs more. Check that it isn't a prompt problem before you raise the limit.
+
+Before you trust any results, **read about 10 simulated conversations yourself.** Check that the simulator stays in character, sticks to the facts, pushes back the way its persona says, and ends the chat at the right moment.
+
+## Cost and speed: why simulated tests take longer
+
+A single-message test made about 3.7 LLM calls on average. The agent looks up the order, calls a tool or two, and writes its reply. In a simulated chat, every extra customer message starts that cycle again, and the simulator makes one call per message it writes.
+
+<Figure src={callsChart} n={4} alt="Stacked bar chart of average LLM calls per test. Single-message test: 3.7 agent calls. Simulated chat with 4 customer messages: 8.6 agent calls plus 4 simulator calls, about 13. Simulated chat with 6 customer messages: 11.4 agent calls plus 5 simulator calls, about 16.">Average LLM calls per test for Agent V0. A six-message conversation makes about four times as many calls as a single-message test.</Figure>
+
+The surprise is where the money goes. The 100 simulated conversations cost **$14.30 for the agent and $0.48 for the simulator.** The simulator is about 3% of the bill, because it runs on a cheaper model (Claude Haiku) and writes short messages. The cost comes from the agent doing more work across longer conversations: about $0.06 for a one-message chat and $0.28 for a six-message one.
+
+These five changes keep simulated tests fast and cheap:
+
+<Figure src={speedTips} n={5} alt="Five tips for faster simulated tests: start small with 20 conversations before 100, use a cheaper simulator model, set limits on turns and tool calls, cache prompts, and run in the background, saving each result and resuming on restart.">Five ways to make simulated tests faster.</Figure>
+
+- **Start small.** Run 20 conversations and read a few before you run 100. If the simulator prompt is broken, you find out in minutes, not hours.
+- **Use a cheaper model for the simulator.** It only needs to play a convincing customer. Keep the agent on the model you're evaluating. My project uses Claude Haiku for the simulator.
+- **Set limits.** My simulator stops at 6 customer messages, and the agent stops at 15 model calls per reply. When a limit is hit, record it. An agent that loops is a failure worth knowing about.
+- **Cache your prompts.** The agent's system prompt and tool definitions are identical on every call, so prompt caching cuts time and cost. My project doesn't do this yet. It's the next easy win.
+- **Run tests in the background.** My runner handles four conversations at once and saves each one as soon as it finishes, so a crash doesn't lose finished work. Skipping finished conversations on restart is the next step. It isn't built yet.
+
+## Simulated users in Agentforce
+
+If you build agents with Agentforce, you don't need to write the loop yourself. The [Agentforce Testing API supports conversational tests](https://developer.salesforce.com/docs/ai/agentforce/guide/testing-api-conversational.html). In the docs' words, a conversational test "evaluates a multi-turn exchange between a simulated caller and your agent." You give the test a goal and a turn budget, and the service drives the conversation and scores the result.
+
+The request body maps closely to the ideas in this post. Here's the example from the documentation:
+
+```json
+{
+  "workbookName": "Password_Reset_Regression",
+  "agentId": "0Xxxx0000000001CAA",
+  "evaluationMode": "TEXT",
+  "description": "Password reset regression test",
+  "testCase": {
+    "number": 1,
+    "goal": "Help me reset my password",
+    "inputs": [{ "contextVariables": [] }],
+    "maxTurns": 15,
+    "scorers": [
+      { "name": "coherence" },
+      { "name": "response_match", "expectedValue": "password reset" }
+    ]
+  }
+}
+```
+
+- `goal` is the simulated customer's goal, like the `goal` in my test files.
+- `maxTurns` is the turn limit.
+- `scorers` decide how the conversation is graded.
+
+There's one difference to plan for. The scorers in this example grade the conversation itself: is it coherent, and does it match an expected response? My grader checks the database instead. For an agent that takes real actions, add a check of the records it changed, such as cases, refunds or orders, alongside the conversation scorers.
+
+If you'd rather script every turn yourself, [Agentforce Testing Center](https://help.salesforce.com/s/articleView?language=en_US&id=ai.agent_testing_center.htm&type=5) test cases can include earlier turns as conversation history. That's like the `conversation:` list in my test files, without a simulator.
+
+## Frequently asked questions
+
+### What is a user simulator for AI agents?
+
+A user simulator is an LLM that plays a customer, based on a persona and a goal. It chats with your AI agent for several turns, so you can test how the agent handles a whole conversation instead of one message.
+
+### Which model should play the user?
+
+Use a cheaper, faster model than your agent. The simulator only has to write short, believable customer messages. In my runs, Claude Haiku cost about 3% of the total.
+
+### How does the simulator know when to stop?
+
+Tell it to write a stop word, such as `[DONE]`, when the goal is met, clearly refused or handed off. Always add a turn limit as a backstop.
+
+### Should the simulator see the expected answer?
+
+No. If the simulator knows what the agent should do, it can steer the agent toward it, and your test becomes too easy. Give it only what a real customer would know.
+
+### How many simulated conversations do I need?
+
+Start with 20 and read them. Then run every test several times, because the simulator writes a different conversation each run. I ran each of my 10 tests 10 times.
+
+### Do simulated tests replace single-message tests?
+
+No. Single-message tests are fast, cheap and repeatable, so keep them for every change. Add simulated tests for behavior that only appears over several turns.
+
+## Conclusion
+
+A user simulator turns one test message into a realistic conversation. It lets you check how your agent handles pushback, missing details and follow-up requests. You build it from a persona, a goal, a prompt and a short loop with the roles flipped. Then you grade the data, not the words.
+
+Simulated tests cost more and run slower than single-message tests, and the simulator makes its own mistakes. So read the conversations it produces. In my project, that reading found problems in every passing conversation. Start with one persona and your most important policy. Read 10 conversations, then add personas from there.
+
+## Resources
+
+- [case-resolution-evals on GitHub](https://github.com/akshatasawant9699/case-resolution-evals): the agent, tests and simulator from this post
+- [Agent V1 demo notebook](https://github.com/akshatasawant9699/case-resolution-evals/blob/main/open-stack/notebooks/demo_v1.ipynb): run the agent and the simulator step by step
+- [The user simulator source](https://github.com/akshatasawant9699/case-resolution-evals/blob/main/open-stack/evals/simulator.py) and [the personas file](https://github.com/akshatasawant9699/case-resolution-evals/blob/main/spec/personas/personas.yaml)
+- [Agentforce Testing API: conversational tests](https://developer.salesforce.com/docs/ai/agentforce/guide/testing-api-conversational.html)
+- [Agentforce Testing Center documentation](https://help.salesforce.com/s/articleView?language=en_US&id=ai.agent_testing_center.htm&type=5)
+- [τ²-bench (tau2-bench)](https://github.com/sierra-research/tau2-bench), an open-source benchmark with simulated users for customer-service agents
+- [Anthropic: Demystifying evals for AI agents](https://www.anthropic.com/engineering/demystifying-evals-for-ai-agents)
+- [Hamel Husain: Why is error analysis so important in LLM evals?](https://hamel.dev/blog/posts/evals-faq/why-is-error-analysis-so-important-in-llm-evals-and-how-is-it-performed.html)
+- [pass@k vs. pass^k](/blog/pass-at-k-vs-pass-hat-k/), the earlier post in this series, on measuring agent reliability across repeated runs
