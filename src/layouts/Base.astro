@@ -68,5 +68,14 @@ const year = new Date().getFullYear();
         <p class="small">Views are my own. Built with Astro; no tracking.</p>
       </div>
     </footer>
+    <script is:inline>
+      // Links to other sites open in a new tab, everywhere on the site.
+      // (Links inside blog posts already get this at build time; see src/lib/links-new-tab.mjs.)
+      for (const a of document.querySelectorAll('a[href]')) {
+        if (a.target || a.origin === location.origin || !/^https?:$/.test(a.protocol)) continue;
+        a.target = '_blank';
+        a.rel = 'noopener noreferrer';
+      }
+    </script>
   </body>
 </html>

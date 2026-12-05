@@ -6,7 +6,7 @@ interface Props { src: ImageMetadata; alt: string; n?: number }
 const { src, alt, n } = Astro.props;
 ---
 <figure class="figure">
-  <a href={src.src} class="figure-link" aria-label={`Open full-size image${n ? ` for figure ${n}` : ''}`}>
+  <a href={src.src} class="figure-link" target="_blank" rel="noopener noreferrer" aria-label={`Open full-size image${n ? ` for figure ${n}` : ''}`}>
     <Image src={src} alt={alt} widths={[720, 1080, 1440]} sizes="(max-width: 760px) 100vw, 720px" />
   </a>
   <figcaption>{n && <strong>Figure {n}:</strong>} <slot /></figcaption>

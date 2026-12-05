@@ -21,6 +21,11 @@ const faq = faqOf(post.body);
 const related = (await getBlogPosts()).filter((p) => p.id !== post.id && p.data.topic === topicSlug).slice(0, 3);
 const articleLd = blogPostingJsonLd(Astro.site!, { title, description, path, date, updated, image: ogImage, keywords: tags, section: topic.name });
 const shareUrl = new URL(path, Astro.site).href;
+// Share links open the composer pre-filled with the post title, its description and the link,
+// so the reader isn't left with an empty box. LinkedIn's share-offsite URL can't pre-fill text.
+const shareText = `${title}\n\n${description}`;
+const linkedInShare = `https://www.linkedin.com/feed/?shareActive=true&text=${encodeURIComponent(`${shareText}\n\n${shareUrl}`)}`;
+const xShare = `https://x.com/intent/post?text=${encodeURIComponent(shareText)}&url=${encodeURIComponent(shareUrl)}`;
 ---
 <Base
   title={title}
@@ -76,10 +81,9 @@ const shareUrl = new URL(path, Astro.site).href;
         <p class="tags small"><span class="visually-hidden">Tags: </span>{tags.map((t) => <span class="tag">{t}</span>)}</p>
       )}
       <p class="share small muted">
-        Share:
-        <a href={`https://www.linkedin.com/sharing/share-offsite/?url=${encodeURIComponent(shareUrl)}`}>LinkedIn</a> ·
-        <a href={`https://bsky.app/intent/compose?text=${encodeURIComponent(`${title} ${shareUrl}`)}`}>Bluesky</a> ·
-        <a href={`https://x.com/intent/post?url=${encodeURIComponent(shareUrl)}&text=${encodeURIComponent(title)}`}>X</a>
+        Share:{' '}
+        <a href={linkedInShare}>LinkedIn</a>{' · '}
+        <a href={xShare}>X</a>
       </p>
       <section class="author-box" aria-labelledby="about-author">
         <Image src={headshot} alt="" width={72} height={72} widths={[72, 144]} sizes="72px" class="author-photo" />
