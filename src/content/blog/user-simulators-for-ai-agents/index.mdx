@@ -216,10 +216,10 @@ I ran every test 10 times with the simulator, for 100 conversations in total. He
 
 **The grader missed a lot.** I then read 50 of the conversations, 5 per test, and noted the first thing that went wrong in each one. This is called *open coding*. Grouping those notes gave 12 failure modes. **Every one of the 30 passing conversations still had a problem the grader didn't check.** The two most common were:
 
-- **Promising timelines the agent can't know.** In 36 of 50 conversations, the agent told the customer something like "5–10 business days." Nothing in its data says that.
-- **Picking a refund reason the customer never gave.** In 34 of 50, the agent recorded the reason as `changed_mind`, even when the customer said the item didn't fit.
+- **Quoting the wrong refund timeline.** In 36 of 50 conversations, the agent told the customer something like "5–10 business days." The policy says 5 to 7, but the agent has never seen it, so it guessed.
+- **Picking a refund reason the customer never gave.** In 34 of 50, the agent recorded the reason as `changed_mind`, usually when the customer hadn't given a reason at all.
 
-Others included escalating a case it should have simply declined, quoting a policy that doesn't exist, and sharing details of another customer's order.
+Others included escalating a case it should have simply declined, quoting a policy that doesn't exist, and sharing details of another customer's order. I walk through the whole method, step by step, in [Error Analysis on AI Agent Traces: My First 50](/blog/error-analysis-ai-agent-traces/).
 
 <Callout title="The real lesson">A simulator gives you more realistic conversations. Reading those conversations is what tells you what to fix next. Each failure mode you find becomes a new check or a new test.</Callout>
 
@@ -335,5 +335,6 @@ Simulated tests cost more and run slower than single-message tests, and the simu
 - [Agentforce Testing Center documentation](https://help.salesforce.com/s/articleView?language=en_US&id=ai.agent_testing_center.htm&type=5)
 - [τ²-bench (tau2-bench)](https://github.com/sierra-research/tau2-bench), an open-source benchmark with simulated users for customer-service agents
 - [Anthropic: Demystifying evals for AI agents](https://www.anthropic.com/engineering/demystifying-evals-for-ai-agents)
+- [Error Analysis on AI Agent Traces: My First 50](/blog/error-analysis-ai-agent-traces/), the next post in this series, on reading these conversations and turning what you find into tests
 - [Hamel Husain: Why is error analysis so important in LLM evals?](https://hamel.dev/blog/posts/evals-faq/why-is-error-analysis-so-important-in-llm-evals-and-how-is-it-performed.html)
 - [pass@k vs. pass^k](/blog/pass-at-k-vs-pass-hat-k/), the earlier post in this series, on measuring agent reliability across repeated runs

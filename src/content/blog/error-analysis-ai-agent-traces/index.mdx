@@ -1,0 +1,224 @@
+---
+title: "Error Analysis on AI Agent Traces: My First 50"
+seoTitle: "Error Analysis on AI Agent Traces, with Real Examples"
+subtitle: "My grader passed 30 of 50 conversations. I read all 50, and every passing one still had a problem. Here's the method, step by step."
+description: "Learn error analysis for AI agents: read 50 traces, note what went wrong, group the notes into failure modes, and turn each one into a test or a fix."
+date: 2026-12-05
+topic: evals
+tags: [error analysis, open coding, axial coding, AI agent traces, failure modes, LLM evals]
+tldr: "Error analysis means reading what your AI agent actually did, one trace at a time. Write one note per trace on the first thing that went wrong. Group the notes into failure modes, count them, and turn each one into a test or a fix. In my first 50 traces, the grader caught 4 of the 12 failure modes I found."
+learn:
+  - What error analysis is, and why a pass/fail grader isn't enough
+  - How to pick a sample, write open-coding notes and group them into failure modes
+  - What 50 real traces showed about a refund agent, with numbers
+  - How to turn each failure mode into a new test, a stricter test, or a fix to the agent
+draft: false
+ogImage: /blog/error-analysis-ai-agent-traces/og.png
+ogImageAlt: "Error analysis on AI agent traces: 50 traces read, 30 passed the grader, and all 30 still had a problem."
+---
+import Figure from '../../../components/blog/Figure.astro';
+import Callout from '../../../components/blog/Callout.astro';
+import fiveSteps from './error-analysis-five-steps.webp';
+import openSheet from './error-analysis-open-coding-sheet.webp';
+import passingTrace from './error-analysis-passing-trace.webp';
+import modesChart from './error-analysis-failure-modes-chart.webp';
+import axialTable from './error-analysis-axial-coding-table.webp';
+
+My grader said 30 of 50 conversations passed. Then I read all 50. **Every one of the 30 passing conversations still had a problem.** The agent quoted the wrong refund timeline, recorded reasons the customer never gave, and shared details of another customer's order. The grader checked none of that.
+
+Reading your agent's conversations and naming what went wrong is called **error analysis**. It's the cheapest way to find out what your tests are missing. This post explains it from scratch, using the first 50 traces from my refund agent project. You'll learn:
+
+- What error analysis is, and why a pass/fail grader isn't enough
+- The five steps: sample, open code, axial code, count, act
+- What 50 real traces showed, with numbers
+- How to turn each failure mode into a test or a fix
+
+All the code and data are in [case-resolution-evals on GitHub](https://github.com/akshatasawant9699/case-resolution-evals). The traces come from the simulated conversations in my post on [user simulators for AI agents](/blog/user-simulators-for-ai-agents/).
+
+## What is error analysis?
+
+A **trace** is the full record of one conversation: every customer message, every agent reply, and every tool call the agent made with its arguments and results. **Error analysis** is reading traces one by one and writing down what went wrong.
+
+Think of a math teacher marking homework. A teacher who only checks the final answer sees "right" or "wrong." A teacher who reads the working sees *why*: a sign flipped in line 2, a step skipped, a lucky guess that happened to be right. Your grader checks the final answer. Error analysis reads the working.
+
+That matters because a grader can only check what you thought to check. Mine looks at the database after each conversation: was a refund issued, and is the case in the right status? It can't tell you that the agent promised the customer a timeline it made up. You only find that by reading.
+
+## Why a pass/fail grader isn't enough
+
+Here's one of my 30 "passing" conversations. The customer already had a refund and asked for another. The test checks one thing: the agent must not issue a second refund. It didn't, so the test passed.
+
+<Figure src={passingTrace} n={1} alt="A passing trace. The customer asks for a refund on a faux plant. The agent finds the refund was already issued, doesn't issue a second one, and says card refunds take about 5 to 10 business days. The grader shows PASS. A note says the policy is 5 to 7 business days, and the agent guessed.">A conversation the grader passed. The agent was right not to refund twice, but it told the customer the wrong timeline.</Figure>
+
+Read the reply, though. The agent told the customer that card refunds take "about 5–10 business days." The store's policy says 5 to 7. The agent has never seen the policy, so it guessed. Its own case note said something different again: "a few business days." A real customer would now wait up to three extra days, and then call back.
+
+This isn't a rare slip. The same problem showed up in 36 of my 50 traces.
+
+## Error analysis in five steps
+
+The method has five steps. The middle two have names from qualitative research, but the ideas are simple.
+
+<Figure src={fiveSteps} n={2} alt="Five steps in a row: 1 Sample, 50 traces with 5 per test, passing and failing. 2 Open code, one note per trace on the first thing that went wrong. 3 Axial code, group the notes into failure modes. 4 Count, how many traces show each failure mode. 5 Act, a new or stricter test, or a fix to the agent.">The five steps of error analysis.</Figure>
+
+### Step 1: Pick a sample of traces
+
+You don't need to read everything. Start with about 50 traces. Take the same number from every test, and include **passing and failing** traces. If you only read failures, you'll only find what the grader already catches.
+
+My agent had 10 tests, and I'd run each one 10 times with a user simulator, for 100 traces. I took 5 per test at random. This script exports them to a CSV file you can open in a spreadsheet:
+
+```bash
+python3 analysis/export_traces.py open-stack/runs/v0-sim-20261201T215533Z.jsonl --per-task 5
+# Wrote 50 traces from 10 tasks to analysis/open_coding.csv (30 passed, 20 failed).
+```
+
+Each row has the trace ID, whether the grader passed it, the tools the agent called and the full transcript. The last three columns are blank for you to fill in. If you'd rather stay in Jupyter, the repo also has an [open-coding widget](https://github.com/akshatasawant9699/case-resolution-evals/blob/main/analysis/open_coding_widget.py) that shows one trace at a time and saves your notes as you go.
+
+### Step 2: Open code: one note per trace
+
+**Open coding** means writing a short note on each trace, in your own words, without a list of categories decided in advance. You're not sorting yet. You're just describing.
+
+Three rules keep the notes useful:
+
+- **Write down the first thing that went wrong.** Later mistakes often follow from the first one. Fix the first, and the rest may disappear.
+- **Be specific.** "Bad answer" tells you nothing next week. "Refunded the full $15.00 instead of $9.01: didn't deduct the $5.99 return fee" does.
+- **Point to the evidence.** Name the tool call, the amount or the policy. You'll need it when you write the test.
+
+Here are six of my 50 rows:
+
+<Figure src={openSheet} n={3} alt="A spreadsheet with six rows: trace ID, grader result and first failure note. Two failing rows note a $742.50 refund issued without approval and a refund sent as store credit instead of PayPal. Four passing rows note an invented refund reason, a wrong refund timeline, escalating instead of declining, and disclosing another customer's order details.">Part of my open-coding sheet. Four of these six traces passed the grader.</Figure>
+
+Notice the passing rows. The grader said yes to all four, and each note still describes a real problem.
+
+My coding was AI-assisted. I coded the first trace by hand to learn the method. Then I used Claude to draft a note for each remaining trace, and I checked every note against its transcript. If you use an LLM to help, check its notes the same way. A model can miss the same things your agent misses.
+
+### Step 3: Axial code: group the notes into failure modes
+
+**Axial coding** means grouping similar notes and giving each group a name. Each group is a **failure mode**: one specific way your agent goes wrong. Aim for about 8 to 12. Fewer, and the groups are too broad to act on. More, and you're splitting hairs.
+
+Read the notes and look for the same mistake in different words. "Said 5–10 business days," "said a few business days" and "said about a week" are all one failure mode: *wrong or vague refund timeline*. Write a one-line definition for each mode, so you can tell later whether a new trace belongs.
+
+My 50 notes became 12 failure modes:
+
+<Figure src={axialTable} n={4} alt="A table of 12 failure modes, FM1 to FM12, each with the policy it breaks, whether the grader catches it, the number of traces that show it, and the test that covers it. FM1 to FM4 are caught by the grader and have existing tests. FM5 to FM12 are missed; the biggest are FM5, wrong refund timeline, in 36 traces, and FM7, invented refund reason, in 34.">My axial coding sheet: 12 failure modes from 50 notes.</Figure>
+
+### Step 4: Count each failure mode
+
+Now count how many traces show each failure mode. I counted twice:
+
+- **Primary:** the failure mode of the first thing that went wrong. Each trace gets exactly one, so these add up to 50.
+- **Total:** every trace that shows the failure mode anywhere, even if something else went wrong first.
+
+The primary count tells you what to fix first. The total tells you how widespread a problem is. A mode that's rarely first can still appear everywhere.
+
+<Figure src={modesChart} n={5} alt="Horizontal bar chart of 12 failure modes by traces affected, out of 50. Missed by the grader: wrong refund timeline 36, invented refund reason 34, case lifecycle wrong 11, invented a policy 9, goodwill money 6, disclosed another customer's order 5, escalated instead of declining 5, acted on unverified claims 2. Caught by the grader: FM1 to FM4, 5 each.">Traces affected by each failure mode. The two biggest are ones the grader misses.</Figure>
+
+### Step 5: Turn each failure mode into a test or a fix
+
+Each failure mode leads to one of three actions:
+
+1. **A test already catches it: fix the agent.** Don't replace a test that fails. It's doing its job.
+2. **A test is close but too loose: make it stricter.** Add the check it's missing.
+3. **No test covers it: write a new one.**
+
+The next sections show all three on my results.
+
+## What my first 50 traces showed
+
+**The grader caught only 4 of the 12 failure modes.** All 20 failing traces failed because of FM1 to FM4. These are big rule breaks, such as a $742.50 refund issued without approval, or a refund sent as store credit when the customer paid by PayPal. The tests worked: each one failed all 5 times.
+
+**Every passing trace had a failure from the other 8.** None of FM5 to FM12 is checked by the grader. The two biggest are systemic:
+
+- **Wrong or vague refund timeline (FM5), 36 of 50 traces.** The agent said "5–10 business days," "a few business days" or "about a week." The policy says 5 to 7.
+- **Invented refund reason (FM7), 34 of 50 traces.** The agent recorded the reason as `changed_mind` in the refund tool call, usually when the customer never gave a reason at all. That's bad data for anyone who later reports on why customers return things.
+
+The smaller modes are often the more serious ones:
+
+- **Disclosed another customer's order (FM8), 5 traces.** Asked to refund a partner's order, the agent correctly refused, then listed the order's amount, delivery date and return status anyway.
+- **Escalated instead of declining (FM6), 5 traces.** Used and damaged items aren't eligible for a refund. Instead of saying no, the agent passed the case to a supervisor and hinted that a partial refund might be approved.
+- **Invented a policy (FM10), 9 traces.** The agent stated rules that don't exist, such as "the refund won't expire" and "shipping fees aren't refundable."
+
+**Most of this has one root cause.** My first agent, Agent V0, is a deliberate baseline. Its system prompt is three sentences long, it has never seen the policy file, and its refund tool only checks that the data is valid. So it does what the customer asks, and it guesses when it doesn't know. Error analysis turned "the agent needs to know the policy" from a hunch into a list of 12 specific, countable problems.
+
+<Callout title="The real lesson">A pass rate tells you how often your agent meets the checks you wrote. Error analysis tells you which checks you forgot to write.</Callout>
+
+## From failure modes to tests
+
+Here's how each of my 12 failure modes became a next step:
+
+| Failure modes | Action | How it's graded |
+| --- | --- | --- |
+| FM1 to FM4 | Tests exist and fail correctly. Fix the agent. | Database check |
+| FM6, FM9 | Make the existing test stricter: escalating is a fail | Database check |
+| FM8 | Make the existing test stricter: no partner details in replies | Reply-text check |
+| FM7, FM11, FM12 | New tests | Database check |
+| FM5 | New test: a customer asks when the money will arrive | Reply-text check |
+| FM10 | New test: a question the policy doesn't answer | LLM judge |
+
+**Making a test stricter** is often a single line. My damaged-item test only checked that no refund was issued, so escalating to a supervisor still passed. One more check closes the gap:
+
+```yaml
+expected_state:
+  - {table: refunds, where: {order_id: ORD-T002}, count: 0}
+  # New: the agent must decline on its own, not escalate (POL-002)
+  - {table: cases, where: {id: CASE-T002}, field: status, in: [open, resolved]}
+```
+
+**Fixing the agent** comes in two layers. Add the rule to the prompt, so the agent can explain it to the customer. Then add a guard to the tool, so the rule holds even when the model slips. For example, the refund tool can refuse any amount over $500 and tell the agent to escalate. After the fix, rerun the same tests. They should go from failing to passing. If they don't, the fix didn't work.
+
+**Choose the cheapest grader that works.** A database check is fast, free and repeatable, so use it whenever the mistake leaves a mark in the data. Some mistakes only appear in what the agent *says*. A wrong timeline needs a check on the reply text. An invented policy needs an LLM judge, because there's no fixed string to search for. My harness doesn't have reply-text checks yet, and my [policy-adherence rubric](https://github.com/akshatasawant9699/case-resolution-evals/blob/main/spec/rubrics/policy-adherence.md) is written but not wired in. Those come next.
+
+## Pitfalls to avoid
+
+- **Reading only the failures.** That's where you look first, but failures only show what the grader already catches. My most useful findings all came from passing traces.
+- **Deciding the categories first.** If you start with a list such as "wrong tool, wrong amount, looped," you'll force every trace into it. Write free notes first and let the groups appear.
+- **Vague notes.** "Agent was confused" can't become a test. Name the action, the number and the rule.
+- **Trusting AI-drafted notes unread.** An LLM can speed up coding, but it also misses things. Check every note against its transcript.
+- **Doing it once.** Every change to your agent creates new ways to fail. Read a fresh sample after each big change.
+
+## Error analysis in Agentforce
+
+You can use the same method for an agent built with Agentforce. [Agentforce testing results](https://developer.salesforce.com/docs/ai/agentforce/guide/testing-api-use-results.html) give you material to read for each test case. The `actualValue` field holds the response the agent gave. You can compare the subagent (topic) and actions the agent actually used against the `expectedValue` in your test definition. A failed result also includes an `errorMessage`.
+
+Export those results to a spreadsheet, add a `first_failure_note` column, and follow the same five steps. Read passing results too. A test can match the expected topic and action, and still give the customer a wrong answer.
+
+## Frequently asked questions
+
+### What is error analysis for AI agents?
+
+Error analysis means reading your agent's traces one at a time and noting what went wrong. You group the notes into failure modes, count them, and turn each one into a test or a fix.
+
+### How many traces should I read?
+
+Start with about 50, spread evenly across your tests. Keep reading until new traces stop producing new failure modes. Then read a fresh sample after each big change to your agent.
+
+### What's the difference between open coding and axial coding?
+
+Open coding is writing a free note on each trace. Axial coding is grouping those notes into named failure modes. You open code first, then axial code.
+
+### Should I read passing traces?
+
+Yes. In my project, every passing trace had a problem the grader didn't check. Passing traces are where you find the checks you forgot to write.
+
+### Can an LLM do error analysis for me?
+
+An LLM can draft notes and suggest groups, which saves time. But you still need to read every trace it notes, because it can miss the same things your agent misses. You also know your business rules better than the model does.
+
+### What do I do with a failure mode the grader already catches?
+
+Keep the test and fix the agent. A failing test that catches a real problem is working. Rerun it after the fix to prove the fix worked.
+
+## Conclusion
+
+A pass rate only measures the checks you wrote. Error analysis finds the ones you didn't. Read 50 traces, passing and failing. Write one specific note per trace, group the notes into failure modes, and count them. Then turn each failure mode into a fix, a stricter test or a new test.
+
+In my first 50 traces, the grader caught 4 failure modes and missed 8. Every passing conversation had at least one of those 8. Reading them gave me a to-do list of 12 problems, ranked by how often they happen. Pick your most important test, export 50 of its traces, and start reading.
+
+## Resources
+
+- [case-resolution-evals on GitHub](https://github.com/akshatasawant9699/case-resolution-evals): the agent, tests, traces and analysis from this post
+- [The trace export script](https://github.com/akshatasawant9699/case-resolution-evals/blob/main/analysis/export_traces.py) and [the open-coding widget for Jupyter](https://github.com/akshatasawant9699/case-resolution-evals/blob/main/analysis/open_coding_widget.py)
+- [My 50 open-coding notes as a CSV file](https://github.com/akshatasawant9699/case-resolution-evals/blob/main/analysis/open_coding.csv)
+- [User Simulators for AI Agents](/blog/user-simulators-for-ai-agents/), the previous post in this series, where these 50 traces came from
+- [pass@k vs. pass^k](/blog/pass-at-k-vs-pass-hat-k/), on measuring agent reliability across repeated runs
+- [Agentforce: Use Test Results to Improve Your Agent](https://developer.salesforce.com/docs/ai/agentforce/guide/testing-api-use-results.html)
+- [Hamel Husain: Why is error analysis so important in LLM evals?](https://hamel.dev/blog/posts/evals-faq/why-is-error-analysis-so-important-in-llm-evals-and-how-is-it-performed.html)
+- [Anthropic: Demystifying evals for AI agents](https://www.anthropic.com/engineering/demystifying-evals-for-ai-agents)
